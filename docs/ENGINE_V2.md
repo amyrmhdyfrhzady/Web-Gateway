@@ -29,7 +29,7 @@
 
 ## Critical security gate: DNS rebinding / SSRF
 
-Hostname string checks alone are insufficient. The implementation must not claim complete SSRF protection until outbound resolution and connection behavior are verified against DNS rebinding and private-address test cases. Cloudflare Workers' standard `fetch()` interface does not expose a general-purpose DNS pinning hook to application code. If platform-level egress guarantees cannot be demonstrated for this use case, the service must use a controlled egress component that resolves, validates, and connects to the same approved IP, or restrict destinations to a verified allowlist. Do not silently downgrade this gate.
+Hostname string checks alone are insufficient. This Worker currently runs on `workers.dev` with no origin server or origin binding. Cloudflare documents that global `fetch()` from Workers without an origin server is restricted to the public Internet, while Workers that proxy their own zone origin have a legacy SSRF caveat. This is a platform-level egress control, not an application DNS-pinning API. The release gate therefore requires staging verification against private IPv4/IPv6, metadata endpoints, public hostnames resolving to private addresses, and DNS rebinding across repeated requests. Every redirect and external asset must still be revalidated by application policy. If the deployed topology later adds an origin server or origin binding, reassess this guarantee before release. See [Cloudflare's Workers security explanation](https://blog.cloudflare.com/workers-environment-live-object-bindings/#ssrf-is-not-a-thing).
 
 ## Compatibility boundaries
 
