@@ -126,7 +126,7 @@ export const TRANSPORT_LIMITS = Object.freeze({
 export async function readRequestTextLimited(request, maxBytes) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new TypeError("Invalid request body limit.");
   const declaredLength = request.headers.get("content-length");
-  if (declaredLength !== null && (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
+  if (declaredLength !== null && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > maxBytes)) {
     throw new RangeError("Request body exceeds the configured limit.");
   }
   if (!request.body) return "";
