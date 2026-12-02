@@ -53,6 +53,7 @@ export function buildCompatibilityScript(origin, sessionId) {
       return nativeWindowOpen.call(window, url == null ? url : rewrite(url), ...rest);
     };
 
+    if (typeof document !== "undefined" && typeof MutationObserver !== "undefined") {
     const showChallengeNotice = () => {
       const text = (document.title + " " + (document.body?.innerText || "")).slice(0, 12000).toLowerCase();
       const challenge = /unusual traffic|verify you are human|verify you're human|recaptcha|captcha|invalid domain for site key|our systems have detected/.test(text);
@@ -68,5 +69,6 @@ export function buildCompatibilityScript(origin, sessionId) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scanChallenge, { once: true });
     else scanChallenge();
     new MutationObserver(scanChallenge).observe(document.documentElement, { childList: true, subtree: true });
+    }
   })();`;
 }
