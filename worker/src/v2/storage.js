@@ -1,3 +1,5 @@
+import { parsePublicHttpUrl } from "./url-policy.js";
+
 const RATE_UPSERT = `
 INSERT INTO rate_limits (bucket, window_start, request_count, expires_at)
 VALUES (?, ?, 1, ?)
@@ -27,10 +29,8 @@ export async function createSession(db, origin, ttlSeconds = 3600, now = Math.fl
   if (!Number.isInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > MAX_TTL_SECONDS) {
     throw new TypeError("Invalid session lifetime.");
   }
-  const parsed = new URL(origin);
-  if (!["http:", "https:"].includes(parsed.protocol) || parsed.origin !== origin || parsed.username || parsed.password) {
-    throw new TypeError("Invalid session origin.");
-  }
+  const parsed = parsePublicHttpUrl(origin);
+  if (parsed.origin !== origin) throw new TypeError("Invalid session origin.");
   const id = crypto.randomUUID();
   await db.prepare(
     "INSERT INTO sessions (id, origin, created_at, expires_at) VALUES (?, ?, ?, ?)"
