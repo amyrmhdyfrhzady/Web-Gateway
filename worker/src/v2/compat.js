@@ -52,5 +52,21 @@ export function buildCompatibilityScript(origin, sessionId) {
     window.open = function(url, ...rest) {
       return nativeWindowOpen.call(window, url == null ? url : rewrite(url), ...rest);
     };
+
+    const showChallengeNotice = () => {
+      const text = (document.title + " " + (document.body?.innerText || "")).slice(0, 12000).toLowerCase();
+      const challenge = /unusual traffic|verify you are human|verify you're human|recaptcha|captcha|invalid domain for site key|our systems have detected/.test(text);
+      if (!challenge || document.getElementById("gateway-challenge-notice")) return;
+      const notice = document.createElement("div");
+      notice.id = "gateway-challenge-notice";
+      notice.setAttribute("role", "status");
+      notice.textContent = "This website requires a security check. The original site's CAPTCHA may not work inside a proxy domain. Open the destination directly or use its official verification flow.";
+      notice.style.cssText = "position:fixed;z-index:2147483647;top:0;left:0;right:0;padding:12px 16px;background:#fff3cd;color:#664d03;border-bottom:1px solid #ffecb5;font:14px/1.5 system-ui,sans-serif;text-align:center;box-shadow:0 2px 8px #0002";
+      (document.body || document.documentElement).prepend(notice);
+    };
+    const scanChallenge = () => { try { showChallengeNotice(); } catch {} };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scanChallenge, { once: true });
+    else scanChallenge();
+    new MutationObserver(scanChallenge).observe(document.documentElement, { childList: true, subtree: true });
   })();`;
 }
