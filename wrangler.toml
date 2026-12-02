@@ -1,6 +1,7 @@
 name = "web-gateway"
 main = "worker/src/index.js"
 compatibility_date = "2026-12-02"
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [[d1_databases]]
 binding = "DB"
