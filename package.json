@@ -4,9 +4,12 @@
   "type": "module",
   "scripts": {
     "test": "node --test worker/test/*.test.js",
-    "check": "node --check worker/src/index.js && node --check worker/src/v2/url-policy.js && node --check worker/src/v2/transport.js && node --check worker/src/v2/storage.js && node --check worker/src/v2/compat.js"
+    "check": "node --check worker/src/index.js && node --check worker/src/v2/url-policy.js && node --check worker/src/v2/transport.js && node --check worker/src/v2/storage.js && node --check worker/src/v2/compat.js && node --check worker/src/v2/browser-run.js"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "@cloudflare/puppeteer": "^1.4.0"
   }
 }
