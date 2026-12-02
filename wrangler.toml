@@ -1,7 +1,7 @@
 name = "web-gateway"
 main = "worker/src/index.js"
 compatibility_date = "2026-12-02"
-compatibility_flags = ["global_fetch_strictly_public"]
+compatibility_flags = ["global_fetch_strictly_public", "nodejs_compat"]
 
 [[d1_databases]]
 binding = "DB"
@@ -14,3 +14,7 @@ enabled = true
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+[browser]
+binding = "BROWSER"
+remote = true
