@@ -1,10 +1,11 @@
 import { parsePublicHttpUrl } from "./v2/url-policy.js";
-import { createUpstreamRequest, createDownstreamHeaders, validateProxyMethod, isRedirectStatus } from "./v2/transport.js";
+import { createUpstreamRequest, createDownstreamHeaders, validateProxyMethod, isRedirectStatus, resolveRedirect, mapUpstreamFailure } from "./v2/transport.js";
 import { createSession, getSession, enforceAnonymousLimits } from "./v2/storage.js";
 
 const SESSION_TTL = 3600;
 const MAX_URL_LENGTH = 4096;
 const MAX_CSS_BYTES = 1048576;
+const UPSTREAM_TIMEOUT_MS = 20000;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
@@ -29,15 +30,26 @@ function rewriteCookies(headers, id) {
 }
 
 async function fetchTarget(target, request, id, env, mode) {
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
   const upstreamRequest = createUpstreamRequest(request, target.href, {
     includeCookies: mode === "page",
-    referer: target.origin + "/"
+    referer: target.origin + "/",
+    signal
   });
-  const upstream = await fetch(upstreamRequest);
+  let upstream;
+  try {
+    upstream = await fetch(upstreamRequest);
+  } catch (error) {
+    const failure = mapUpstreamFailure(error);
+    return new Response(failure.code === "UPSTREAM_TIMEOUT" ? "Upstream request timed out." : "Upstream is unavailable.", {
+      status: failure.status,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
+    });
+  }
   if (isRedirectStatus(upstream.status)) {
     const location = upstream.headers.get("location");
     if (location) {
-      const next = validateTarget(new URL(location, target).href);
+      const next = validateTarget(resolveRedirect(location, target.href).href);
       const nextId = next.origin === target.origin ? id : await createSession(env.DB, next.origin, SESSION_TTL);
       return Response.redirect(proxyPath(nextId, next), upstream.status);
     }
