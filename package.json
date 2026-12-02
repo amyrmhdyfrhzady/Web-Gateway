@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test worker/test/*.test.js",
-    "check": "node --check worker/src/index.js && node --check worker/src/v2/url-policy.js && node --check worker/src/v2/transport.js && node --check worker/src/v2/storage.js"
+    "check": "node --check worker/src/index.js && node --check worker/src/v2/url-policy.js && node --check worker/src/v2/transport.js && node --check worker/src/v2/storage.js && node --check worker/src/v2/compat.js"
   },
   "engines": {
     "node": ">=20"
