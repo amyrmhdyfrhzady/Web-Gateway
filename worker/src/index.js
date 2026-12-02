@@ -1,5 +1,5 @@
 import { parsePublicHttpUrl } from "./v2/url-policy.js";
-import { createUpstreamRequest, createDownstreamHeaders, validateProxyMethod } from "./v2/transport.js";
+import { createUpstreamRequest, createDownstreamHeaders, validateProxyMethod, isRedirectStatus } from "./v2/transport.js";
 import { createSession, getSession, enforceAnonymousLimits } from "./v2/storage.js";
 
 const SESSION_TTL = 3600;
@@ -34,7 +34,7 @@ async function fetchTarget(target, request, id, env, mode) {
     referer: target.origin + "/"
   });
   const upstream = await fetch(upstreamRequest);
-  if (upstream.status >= 300 && upstream.status < 400) {
+  if (isRedirectStatus(upstream.status)) {
     const location = upstream.headers.get("location");
     if (location) {
       const next = validateTarget(new URL(location, target).href);
@@ -98,18 +98,41 @@ export default {
       }
       if (!allowed) return json({ error: "Too many connection attempts. Try again in one minute." }, 429);
       try {
-        const body = await request.json(), target = validateTarget(body.url), id = await createSession(target.origin, env);
+        const declaredLength = Number(request.headers.get("content-length") || 0);
+        if (declaredLength > 8192) return json({ error: "Request body is too large." }, 413);
+        const rawBody = await request.text();
+        if (rawBody.length > 8192) return json({ error: "Request body is too large." }, 413);
+        const body = JSON.parse(rawBody);
+        const target = validateTarget(body.url), id = await createSession(env.DB, target.origin, SESSION_TTL);
         return json({ url: proxyPath(id, target), expiresIn: SESSION_TTL }, 201);
       } catch (error) { return json({ error: error.message || "Invalid destination." }, 400); }
     }
     if (url.pathname === "/api/jump" && request.method === "GET") {
       const sid = url.searchParams.get("sid") || "";
+      let allowed;
+      try {
+        allowed = await enforceAnonymousLimits(env.DB, request.headers.get("cf-connecting-ip"), {
+          perIpLimit: 120, globalLimit: 1200, windowSeconds: 60
+        });
+      } catch {
+        return json({ error: "Gateway storage is temporarily unavailable." }, 503);
+      }
+      if (!allowed) return json({ error: "Rate limit exceeded." }, 429);
       if (!await getSession(env.DB, sid)) return json({ error: "Session expired." }, 410);
       try { const target = validateTarget(url.searchParams.get("url") || ""), id = await createSession(target.origin, env); return Response.redirect(proxyPath(id, target), 302); }
       catch (error) { return json({ error: error.message || "Invalid destination." }, 400); }
     }
     const asset = url.pathname.match(/^\/asset\/([0-9a-f-]{36})$/i);
     if (asset && request.method === "GET") {
+      let allowed;
+      try {
+        allowed = await enforceAnonymousLimits(env.DB, request.headers.get("cf-connecting-ip"), {
+          perIpLimit: 120, globalLimit: 1200, windowSeconds: 60
+        });
+      } catch {
+        return json({ error: "Gateway storage is temporarily unavailable." }, 503);
+      }
+      if (!allowed) return json({ error: "Rate limit exceeded." }, 429);
       if (!await getSession(env.DB, asset[1])) return json({ error: "Session expired." }, 410);
       try { return await fetchTarget(validateTarget(url.searchParams.get("url") || ""), request, asset[1], env, "asset"); }
       catch { return json({ error: "Unable to load this resource." }, 502); }
