@@ -1,6 +1,7 @@
 import { parsePublicHttpUrl } from "./v2/url-policy.js";
 import { createUpstreamRequest, createDownstreamHeaders, validateProxyMethod, isRedirectStatus, resolveRedirect, mapUpstreamFailure, readRequestTextLimited } from "./v2/transport.js";
 import { createSession, getSession, enforceAnonymousLimits } from "./v2/storage.js";
+import { buildCompatibilityScript } from "./v2/compat.js";
 
 const SESSION_TTL = 3600;
 const MAX_URL_LENGTH = 4096;
@@ -60,6 +61,10 @@ async function fetchTarget(target, request, id, env, mode) {
   const type = (upstream.headers.get("content-type") || "").toLowerCase();
   if (type.includes("text/html") && mode === "page") {
     const rewriter = new HTMLRewriter()
+      .on("head", { element(el) {
+        const script = "<script>" + buildCompatibilityScript(target.origin, id) + "</script>";
+        el.prepend(script, { html: true });
+      }})
       .on("base", { element(el) { el.remove(); } })
       .on("a[href],area[href]", { element(el) {
         const raw = el.getAttribute("href");
