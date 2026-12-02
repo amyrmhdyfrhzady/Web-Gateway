@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createUpstreamHeaders, createDownstreamHeaders, validateProxyMethod,
-  createUpstreamRequest, resolveRedirect, isRedirectStatus, mapUpstreamFailure
+  createUpstreamRequest, resolveRedirect, isRedirectStatus, mapUpstreamFailure, readRequestTextLimited
 } from "../src/v2/transport.js";
 
 test("upstream request headers use a strict allowlist", () => {
@@ -101,4 +101,31 @@ test("enforces the body limit while streaming chunked requests", async () => {
   });
   const upstream = createUpstreamRequest(request, "https://origin.example/");
   await assert.rejects(upstream.arrayBuffer(), /2 MiB gateway limit/);
+});
+
+test("reads bounded control bodies without buffering oversized streams", async () => {
+  const ok = new Request("https://gateway.invalid/api", {
+    method: "POST", body: '{"url":"https://example.org"}'
+  });
+  assert.equal(await readRequestTextLimited(ok, 128), '{"url":"https://example.org"}');
+
+  const oversized = new Request("https://gateway.invalid/api", {
+    method: "POST",
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(5000));
+        controller.enqueue(new Uint8Array(5000));
+        controller.close();
+      }
+    }),
+    duplex: "half"
+  });
+  await assert.rejects(readRequestTextLimited(oversized, 8192), RangeError);
+});
+
+test("rejects oversized declared control bodies before reading", async () => {
+  const request = new Request("https://gateway.invalid/api", {
+    method: "POST", body: "x", headers: { "content-length": "9000" }
+  });
+  await assert.rejects(readRequestTextLimited(request, 8192), RangeError);
 });
