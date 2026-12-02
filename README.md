@@ -2,20 +2,36 @@
 
 Static GitHub Pages frontend with a Cloudflare Workers reverse-proxy backend.
 
-## Deployment
+## Runtime resources
 
 - Frontend: GitHub Pages via `.github/workflows/pages.yml`
 - Backend: Cloudflare Worker `web-gateway`
-- Session storage: Cloudflare KV namespace `web-gateway-sessions`
+- Storage: Cloudflare D1 database `web-gateway`, binding `DB`
+- D1 schema: `worker/migrations/0001_init.sql`
 
-The frontend targets `https://web-gateway.agkirusu4su5s.workers.dev`.
+D1 stores short-lived origin-bound sessions and privacy-preserving rate-limit counters. Client IP addresses are SHA-256 hashed before storage. No KV binding is used by Engine V2.
 
-## Important limitations
+The frontend currently targets `https://web-gateway.agkirusu4su5s.workers.dev`.
 
-This is an experimental compatibility layer, not a universal browser proxy. Websites using complex client-side routing, strict origin-bound authentication, WebSockets, service workers, DRM, or unusual security policies may not work.
+## Development
 
-Do not expose this service as an unrestricted public proxy. Before broad public use, add and independently test robust destination-IP enforcement against DNS rebinding, per-user abuse controls, request/response size limits, and stricter session isolation. Hostname checks alone are not a complete SSRF defense.
+- Branch: `engine-v2`
+- Run tests: `npm test`
+- Syntax checks: `npm run check`
+- D1 migration: `npx wrangler d1 migrations apply web-gateway --remote`
+
+Do not deploy this branch to the production Worker until the security and compatibility release gates pass.
+
+## Security status
+
+The gateway is still experimental. URL hostname policy and anonymous rate limiting are implemented, but hostname validation alone does not stop DNS rebinding. Production use requires verified destination-IP enforcement, request/response size budgets, concurrency limits, and external security testing.
+
+Do not expose this service as an unrestricted public proxy until the SSRF/DNS-rebinding gate is closed.
+
+## Compatibility limits
+
+This is not a universal browser proxy. Websites relying on WebSockets, service workers, WebAuthn, DRM, strict origin-bound authentication, or complex client-side security assumptions may not work.
 
 ## Local frontend
 
-Open `index.html` in a browser. The form calls the deployed Worker API.
+Open `index.html` in a browser. The form calls the Worker API.
