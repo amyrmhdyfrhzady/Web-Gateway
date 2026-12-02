@@ -1,7 +1,7 @@
 const REQUEST_HEADER_ALLOWLIST = new Set([
-  "accept", "accept-language", "cache-control", "content-type", "if-match",
-  "if-modified-since", "if-none-match", "if-unmodified-since", "range",
-  "user-agent"
+  "accept", "accept-language", "cache-control", "content-type", "cookie",
+  "if-match", "if-modified-since", "if-none-match", "if-unmodified-since",
+  "range", "user-agent"
 ]);
 const RESPONSE_HOP_BY_HOP = new Set([
   "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
@@ -14,12 +14,13 @@ const MAX_HEADER_COUNT = 64;
 const MAX_HEADER_VALUE = 8192;
 const MAX_REDIRECTS = 8;
 
-export function createUpstreamHeaders(source, { referer } = {}) {
+export function createUpstreamHeaders(source, { referer, includeCookies = false } = {}) {
   const headers = new Headers();
   let count = 0;
   for (const [rawName, value] of source) {
     const name = rawName.toLowerCase();
     if (REQUEST_HOP_BY_HOP.has(name) || !REQUEST_HEADER_ALLOWLIST.has(name)) continue;
+    if (name === "cookie" && !includeCookies) continue;
     if (value.length > MAX_HEADER_VALUE || ++count > MAX_HEADER_COUNT) continue;
     headers.set(name, value);
   }
@@ -50,11 +51,14 @@ export function validateProxyMethod(method) {
   return normalized;
 }
 
-export function createUpstreamRequest(request, targetUrl, { referer } = {}) {
+export function createUpstreamRequest(request, targetUrl, { referer, includeCookies = false } = {}) {
   const method = validateProxyMethod(request.method);
-  const headers = createUpstreamHeaders(request.headers, { referer });
+  const headers = createUpstreamHeaders(request.headers, { referer, includeCookies });
   const init = { method, headers, redirect: "manual", signal: request.signal };
-  if (!["GET", "HEAD"].includes(method)) init.body = request.body;
+  if (!["GET", "HEAD"].includes(method)) {
+    init.body = request.body;
+    init.duplex = "half";
+  }
   return new Request(targetUrl, init);
 }
 
@@ -74,7 +78,7 @@ export function isRedirectStatus(status) {
 }
 
 export function mapUpstreamFailure(error) {
-  if (error?.name === "AbortError") return { status: 504, code: "UPSTREAM_TIMEOUT" };
+  if (error?.name === "AbortError" || error?.name === "TimeoutError") return { status: 504, code: "UPSTREAM_TIMEOUT" };
   return { status: 502, code: "UPSTREAM_UNAVAILABLE" };
 }
 
