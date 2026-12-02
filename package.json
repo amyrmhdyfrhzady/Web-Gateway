@@ -1,0 +1,12 @@
+{
+  "name": "web-gateway",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test worker/test/*.test.js",
+    "check": "node --check worker/src/index.js && node --check worker/src/v2/url-policy.js && node --check worker/src/v2/transport.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
