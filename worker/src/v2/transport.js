@@ -1,0 +1,85 @@
+const REQUEST_HEADER_ALLOWLIST = new Set([
+  "accept", "accept-language", "cache-control", "content-type", "if-match",
+  "if-modified-since", "if-none-match", "if-unmodified-since", "range",
+  "user-agent"
+]);
+const RESPONSE_HOP_BY_HOP = new Set([
+  "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+  "te", "trailer", "transfer-encoding", "upgrade"
+]);
+const REQUEST_HOP_BY_HOP = new Set([
+  ...RESPONSE_HOP_BY_HOP, "host", "content-length", "expect"
+]);
+const MAX_HEADER_COUNT = 64;
+const MAX_HEADER_VALUE = 8192;
+const MAX_REDIRECTS = 8;
+
+export function createUpstreamHeaders(source, { referer } = {}) {
+  const headers = new Headers();
+  let count = 0;
+  for (const [rawName, value] of source) {
+    const name = rawName.toLowerCase();
+    if (REQUEST_HOP_BY_HOP.has(name) || !REQUEST_HEADER_ALLOWLIST.has(name)) continue;
+    if (value.length > MAX_HEADER_VALUE || ++count > MAX_HEADER_COUNT) continue;
+    headers.set(name, value);
+  }
+  if (referer) headers.set("referer", referer);
+  return headers;
+}
+
+export function createDownstreamHeaders(source) {
+  const headers = new Headers();
+  const connectionTokens = new Set(
+    (source.get("connection") || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
+  );
+  for (const [rawName, value] of source) {
+    const name = rawName.toLowerCase();
+    if (RESPONSE_HOP_BY_HOP.has(name) || connectionTokens.has(name)) continue;
+    if (["content-length", "content-encoding"].includes(name)) continue;
+    headers.append(name, value);
+  }
+  headers.set("x-content-type-options", "nosniff");
+  return headers;
+}
+
+export function validateProxyMethod(method) {
+  const normalized = String(method || "").toUpperCase();
+  if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(normalized)) {
+    throw new TypeError("This request method is not supported.");
+  }
+  return normalized;
+}
+
+export function createUpstreamRequest(request, targetUrl, { referer } = {}) {
+  const method = validateProxyMethod(request.method);
+  const headers = createUpstreamHeaders(request.headers, { referer });
+  const init = { method, headers, redirect: "manual", signal: request.signal };
+  if (!["GET", "HEAD"].includes(method)) init.body = request.body;
+  return new Request(targetUrl, init);
+}
+
+export function resolveRedirect(location, currentUrl, redirectCount = 0) {
+  if (redirectCount >= MAX_REDIRECTS) throw new TypeError("The destination exceeded the redirect limit.");
+  if (!location) throw new TypeError("The upstream redirect did not include a location.");
+  const target = new URL(location, currentUrl);
+  if (!["http:", "https:"].includes(target.protocol)) throw new TypeError("The redirect scheme is not supported.");
+  if (new URL(currentUrl).protocol === "https:" && target.protocol !== "https:") {
+    throw new TypeError("HTTPS-to-HTTP redirects are blocked.");
+  }
+  return target;
+}
+
+export function isRedirectStatus(status) {
+  return [301, 302, 303, 307, 308].includes(Number(status));
+}
+
+export function mapUpstreamFailure(error) {
+  if (error?.name === "AbortError") return { status: 504, code: "UPSTREAM_TIMEOUT" };
+  return { status: 502, code: "UPSTREAM_UNAVAILABLE" };
+}
+
+export const TRANSPORT_LIMITS = Object.freeze({
+  maxHeaderCount: MAX_HEADER_COUNT,
+  maxHeaderValueBytes: MAX_HEADER_VALUE,
+  maxRedirects: MAX_REDIRECTS
+});
