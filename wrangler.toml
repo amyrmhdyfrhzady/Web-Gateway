@@ -10,3 +10,6 @@ migrations_dir = "worker/migrations"
 
 [observability]
 enabled = true
+
+[triggers]
+crons = ["*/5 * * * *"]
