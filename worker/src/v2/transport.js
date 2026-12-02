@@ -51,10 +51,10 @@ export function validateProxyMethod(method) {
   return normalized;
 }
 
-export function createUpstreamRequest(request, targetUrl, { referer, includeCookies = false } = {}) {
+export function createUpstreamRequest(request, targetUrl, { referer, includeCookies = false, signal = request.signal } = {}) {
   const method = validateProxyMethod(request.method);
   const headers = createUpstreamHeaders(request.headers, { referer, includeCookies });
-  const init = { method, headers, redirect: "manual", signal: request.signal };
+  const init = { method, headers, redirect: "manual", signal };
   if (!["GET", "HEAD"].includes(method)) {
     init.body = request.body;
     init.duplex = "half";
