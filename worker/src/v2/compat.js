@@ -6,14 +6,21 @@ export function buildCompatibilityScript(origin, sessionId) {
   return `(() => {
     "use strict";
     const config = ${config};
+    const gatewayOrigin = window.location && window.location.origin;
     const rewrite = (value) => {
       if (typeof value !== "string" && !(value instanceof URL)) return value;
       const raw = String(value);
       if (!raw || /^(#|data:|blob:|javascript:|mailto:|tel:)/i.test(raw)) return raw;
       try {
         const target = new URL(raw, config.origin);
-        if (target.origin !== config.origin) return raw;
-        return config.prefix + (target.pathname || "/") + target.search + target.hash;
+        if (target.origin === config.origin) {
+          return config.prefix + (target.pathname || "/") + target.search + target.hash;
+        }
+        if (gatewayOrigin && target.origin === gatewayOrigin) {
+          if (target.pathname === config.prefix || target.pathname.startsWith(config.prefix + "/")) return raw;
+          return config.prefix + (target.pathname || "/") + target.search + target.hash;
+        }
+        return raw;
       } catch {
         return raw;
       }
