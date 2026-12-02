@@ -38,7 +38,7 @@ async function fetchTarget(target, request, id, env, mode) {
     const location = upstream.headers.get("location");
     if (location) {
       const next = validateTarget(new URL(location, target).href);
-      const nextId = next.origin === target.origin ? id : await createSession(next.origin, env);
+      const nextId = next.origin === target.origin ? id : await createSession(env.DB, next.origin, SESSION_TTL);
       return Response.redirect(proxyPath(nextId, next), upstream.status);
     }
   }
@@ -119,7 +119,7 @@ export default {
       }
       if (!allowed) return json({ error: "Rate limit exceeded." }, 429);
       if (!await getSession(env.DB, sid)) return json({ error: "Session expired." }, 410);
-      try { const target = validateTarget(url.searchParams.get("url") || ""), id = await createSession(target.origin, env); return Response.redirect(proxyPath(id, target), 302); }
+      try { const target = validateTarget(url.searchParams.get("url") || ""), id = await createSession(env.DB, target.origin, SESSION_TTL); return Response.redirect(proxyPath(id, target), 302); }
       catch (error) { return json({ error: error.message || "Invalid destination." }, 400); }
     }
     const asset = url.pathname.match(/^\/asset\/([0-9a-f-]{36})$/i);
