@@ -30,7 +30,7 @@ Do not expose this service as an unrestricted public proxy until the SSRF/DNS-re
 
 ## Compatibility limits
 
-This is not a universal browser proxy. Websites relying on WebSockets, service workers, WebAuthn, DRM, strict origin-bound authentication, or complex client-side security assumptions may not work.
+The HTML compatibility bootstrap rewrites same-origin Fetch/XHR, History API, and window.open URLs. Cross-origin dynamic API calls are not yet fully bridged. This is not a universal browser proxy: WebSockets, service workers, WebAuthn, DRM, strict origin-bound authentication, and complex client-side security assumptions may not work.
 
 ## Local frontend
 
