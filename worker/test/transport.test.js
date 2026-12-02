@@ -67,3 +67,10 @@ test("redirect status and upstream error mapping are deterministic", () => {
   assert.deepEqual(mapUpstreamFailure({ name: "AbortError" }), { status: 504, code: "UPSTREAM_TIMEOUT" });
   assert.deepEqual(mapUpstreamFailure(new Error("network")), { status: 502, code: "UPSTREAM_UNAVAILABLE" });
 });
+
+test("upstream request accepts an externally bounded abort signal", () => {
+  const controller = new AbortController();
+  const request = new Request("https://gateway.invalid/");
+  const upstream = createUpstreamRequest(request, "https://origin.example/", { signal: controller.signal });
+  assert.equal(upstream.signal, controller.signal);
+});
