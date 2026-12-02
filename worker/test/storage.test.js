@@ -67,3 +67,18 @@ test("anonymous limits hash the client address and enforce global ceiling", asyn
     perIpLimit: 10, globalLimit: 1, now: 1001
   }), false);
 });
+
+test("rejects unsafe session origins and invalid lifetimes", async () => {
+  const db = createMockDb();
+  await assert.rejects(createSession(db, "http://127.0.0.1"));
+  await assert.rejects(createSession(db, "https://user:pass@example.org"));
+  await assert.rejects(createSession(db, "https://example.org/path"));
+  await assert.rejects(createSession(db, "https://example.org", 10));
+});
+
+test("rejects malformed rate buckets before touching D1", async () => {
+  const db = createMockDb();
+  await assert.rejects(consumeRateLimits(db, []));
+  await assert.rejects(consumeRateLimits(db, [{ key: "x", limit: 0 }]));
+  await assert.rejects(consumeRateLimits(db, [{ key: "x", limit: 1 }, { key: "x", limit: 2 }]));
+});
