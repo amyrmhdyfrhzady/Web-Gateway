@@ -6,13 +6,43 @@ import { buildCompatibilityScript } from "../src/v2/compat.js";
 test("compatibility bootstrap is valid JavaScript and scoped to its session", () => {
   const script = buildCompatibilityScript("https://origin.example", "123e4567-e89b-12d3-a456-426614174000");
   assert.doesNotThrow(() => new vm.Script(script));
-  assert.match(script, /https:\\/\\/origin\\.example/);
-  assert.match(script, /\\/s\\/123e4567-e89b-12d3-a456-426614174000/);
+  assert.ok(script.includes('"origin":"https://origin.example"'));
+  assert.ok(script.includes('"/s/123e4567-e89b-12d3-a456-426614174000"'));
 });
 
-test("compatibility bootstrap patches fetch, XHR, history and window.open", () => {
-  const script = buildCompatibilityScript("https://origin.example", "123e4567-e89b-12d3-a456-426614174000");
-  for (const token of ["window.fetch =", "XMLHttpRequest.prototype.open =", "history[method] =", "window.open ="]) {
-    assert.ok(script.includes(token), token);
+test("compatibility bootstrap rewrites same-origin browser requests", () => {
+  const calls = [];
+  class FakeXHR {
+    open(...args) { calls.push(["xhr", ...args]); }
   }
+  const history = {
+    pushState(...args) { calls.push(["pushState", ...args]); },
+    replaceState(...args) { calls.push(["replaceState", ...args]); }
+  };
+  const window = {
+    fetch(...args) { calls.push(["fetch", ...args]); return Promise.resolve(); },
+    open(...args) { calls.push(["open", ...args]); }
+  };
+  const script = buildCompatibilityScript("https://origin.example", "session-id");
+  vm.runInNewContext(script, { window, XMLHttpRequest: FakeXHR, history, URL, Request });
+  window.fetch("/api/data");
+  const xhr = new FakeXHR();
+  xhr.open("GET", "https://origin.example/api/items?q=1");
+  history.pushState({}, "", "/dashboard");
+  window.open("https://origin.example/report");
+  assert.equal(calls[0][1], "/s/session-id/api/data");
+  assert.equal(calls[1][2], "/s/session-id/api/items?q=1");
+  assert.equal(calls[2][3], "/s/session-id/dashboard");
+  assert.equal(calls[3][1], "/s/session-id/report");
+});
+
+test("external requests are not rewritten by the compatibility bootstrap", () => {
+  const calls = [];
+  const window = { fetch(value) { calls.push(value); } };
+  const history = { pushState() {}, replaceState() {} };
+  class FakeXHR { open() {} }
+  const script = buildCompatibilityScript("https://origin.example", "session-id");
+  vm.runInNewContext(script, { window, XMLHttpRequest: FakeXHR, history, URL, Request });
+  window.fetch("https://cdn.example.net/app.js");
+  assert.equal(calls[0], "https://cdn.example.net/app.js");
 });
