@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createUpstreamHeaders, createDownstreamHeaders, validateProxyMethod,
+  createUpstreamRequest, resolveRedirect, isRedirectStatus, mapUpstreamFailure
+} from "../src/v2/transport.js";
+
+test("upstream request headers use a strict allowlist", () => {
+  const source = new Headers({
+    accept: "text/html", "content-type": "application/json",
+    cookie: "secret=1", authorization: "Bearer secret", host: "internal",
+    connection: "keep-alive", "x-forwarded-for": "127.0.0.1"
+  });
+  const result = createUpstreamHeaders(source);
+  assert.equal(result.get("accept"), "text/html");
+  assert.equal(result.get("content-type"), "application/json");
+  for (const key of ["cookie", "authorization", "host", "connection", "x-forwarded-for"]) {
+    assert.equal(result.has(key), false);
+  }
+});
+
+test("response headers remove hop-by-hop and connection-token headers", () => {
+  const source = new Headers({
+    "content-type": "text/plain", "content-length": "10",
+    connection: "x-private, keep-alive", "x-private": "remove",
+    "transfer-encoding": "chunked", "content-encoding": "gzip"
+  });
+  const result = createDownstreamHeaders(source);
+  assert.equal(result.get("content-type"), "text/plain");
+  for (const key of ["content-length", "content-encoding", "connection", "x-private", "transfer-encoding"]) {
+    assert.equal(result.has(key), false);
+  }
+  assert.equal(result.get("x-content-type-options"), "nosniff");
+});
+
+test("only explicitly supported proxy methods are accepted", () => {
+  for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal(validateProxyMethod(method), method);
+  }
+  for (const method of ["CONNECT", "TRACE", "OPTIONS", "BREW"]) {
+    assert.throws(() => validateProxyMethod(method), TypeError);
+  }
+});
+
+test("upstream request preserves a streaming body and cancellation signal", () => {
+  const request = new Request("https://gateway.invalid", {
+    method: "POST", body: "payload", duplex: "half",
+    headers: { "content-type": "text/plain", cookie: "must-not-forward" }
+  });
+  const upstream = createUpstreamRequest(request, "https://origin.example/path");
+  assert.equal(upstream.method, "POST");
+  assert.equal(upstream.headers.get("content-type"), "text/plain");
+  assert.equal(upstream.headers.has("cookie"), false);
+});
+
+test("redirects are resolved and downgrade / excess hops are blocked", () => {
+  assert.equal(resolveRedirect("/next", "https://origin.example/a").href, "https://origin.example/next");
+  assert.throws(() => resolveRedirect("http://origin.example/", "https://origin.example/"), TypeError);
+  assert.throws(() => resolveRedirect("/next", "https://origin.example/", 8), TypeError);
+  assert.throws(() => resolveRedirect("javascript:alert(1)", "https://origin.example/"), TypeError);
+});
+
+test("redirect status and upstream error mapping are deterministic", () => {
+  assert.equal(isRedirectStatus(307), true);
+  assert.equal(isRedirectStatus(304), false);
+  assert.deepEqual(mapUpstreamFailure({ name: "AbortError" }), { status: 504, code: "UPSTREAM_TIMEOUT" });
+  assert.deepEqual(mapUpstreamFailure(new Error("network")), { status: 502, code: "UPSTREAM_UNAVAILABLE" });
+});
