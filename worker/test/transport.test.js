@@ -20,6 +20,15 @@ test("upstream request headers use a strict allowlist", () => {
   assert.equal(createUpstreamHeaders(source, { includeCookies: true }).get("cookie"), "secret=1");
 });
 
+test("origin and referer headers reflect the upstream destination", () => {
+  const result = createUpstreamHeaders(new Headers({ accept: "text/html" }), {
+    origin: "https://origin.example/path",
+    referer: "https://origin.example/account/login"
+  });
+  assert.equal(result.get("origin"), "https://origin.example");
+  assert.equal(result.get("referer"), "https://origin.example/account/login");
+});
+
 test("response headers remove hop-by-hop and connection-token headers", () => {
   const source = new Headers({
     "content-type": "text/plain", "content-length": "10",
