@@ -36,14 +36,15 @@ export async function hashClientAddress(address) {
 }
 
 export async function consumeRateLimits(db, buckets, {
-  limit = 60,
   windowSeconds = 60,
   now = Math.floor(Date.now() / 1000)
 } = {}) {
-  const statements = buckets.map(bucket => db.prepare(RATE_UPSERT)
-    .bind(bucket, now, now + windowSeconds * 2, windowSeconds, windowSeconds));
+  const statements = buckets.map(({ key }) => db.prepare(RATE_UPSERT)
+    .bind(key, now, now + windowSeconds * 2, windowSeconds, windowSeconds));
   const results = await db.batch(statements);
-  return results.every(result => Number(result.results?.[0]?.request_count ?? result.meta?.changes ?? 0) <= limit);
+  return results.every((result, index) =>
+    Number(result.results?.[0]?.request_count ?? 0) <= buckets[index].limit
+  );
 }
 
 export async function enforceAnonymousLimits(db, clientAddress, {
@@ -53,10 +54,8 @@ export async function enforceAnonymousLimits(db, clientAddress, {
   now = Math.floor(Date.now() / 1000)
 } = {}) {
   const addressHash = await hashClientAddress(clientAddress);
-  const allowed = await consumeRateLimits(db, [
-    "ip:" + addressHash,
-    "global"
-  ], { limit: perIpLimit, windowSeconds, now });
-  if (!allowed) return false;
-  return true;
+  return consumeRateLimits(db, [
+    { key: "ip:" + addressHash, limit: perIpLimit },
+    { key: "global", limit: globalLimit }
+  ], { windowSeconds, now });
 }
