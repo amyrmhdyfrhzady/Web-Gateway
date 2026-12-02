@@ -73,7 +73,7 @@ export async function consumeRateLimits(db, buckets, {
   }
 
   const statements = buckets.map(({ key }) => db.prepare(RATE_UPSERT)
-    .bind(key, now, now + windowSeconds * 2, windowSeconds, windowSeconds).all());
+    .bind(key, now, now + windowSeconds * 2, windowSeconds, windowSeconds));
   const results = await db.batch(statements);
   return results.every((result, index) => {
     const count = Number(result.results?.[0]?.request_count);
