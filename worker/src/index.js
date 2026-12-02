@@ -69,7 +69,7 @@ async function fetchTarget(target, request, id, env, mode) {
     if (location) {
       const next = validateTarget(resolveRedirect(location, target.href).href);
       const nextId = next.origin === target.origin ? id : await createSession(env.DB, next.origin, SESSION_TTL);
-      return Response.redirect(proxyPath(nextId, next), upstream.status);
+      return Response.redirect(new URL(proxyPath(nextId, next), new URL(request.url).origin).href, upstream.status);
     }
   }
   const out = createDownstreamHeaders(upstream.headers);
