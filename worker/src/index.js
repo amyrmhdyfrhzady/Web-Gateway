@@ -84,6 +84,12 @@ async function fetchTarget(target, request, id, env, mode) {
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(Promise.all([
+      env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(Math.floor(Date.now() / 1000)).run(),
+      env.DB.prepare("DELETE FROM rate_limits WHERE expires_at <= ?").bind(Math.floor(Date.now() / 1000)).run()
+    ]));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/health") return json({ ok: true, service: "web-gateway", version: "0.1.0" });
