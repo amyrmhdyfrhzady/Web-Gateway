@@ -65,6 +65,9 @@ async function fetchTarget(target, request, id, env, mode) {
         const script = "<script>" + buildCompatibilityScript(target.origin, id) + "</script>";
         el.prepend(script, { html: true });
       }})
+      .on("meta[http-equiv]", { element(el) {
+        if ((el.getAttribute("http-equiv") || "").toLowerCase() === "content-security-policy") el.remove();
+      }})
       .on("base", { element(el) { el.remove(); } })
       .on("a[href],area[href]", { element(el) {
         const raw = el.getAttribute("href");
