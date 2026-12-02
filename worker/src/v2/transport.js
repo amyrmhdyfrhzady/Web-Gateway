@@ -14,7 +14,7 @@ const MAX_HEADER_COUNT = 64;
 const MAX_HEADER_VALUE = 8192;
 const MAX_REDIRECTS = 8;
 
-export function createUpstreamHeaders(source, { referer, includeCookies = false } = {}) {
+export function createUpstreamHeaders(source, { origin, referer, includeCookies = false } = {}) {
   const headers = new Headers();
   let count = 0;
   for (const [rawName, value] of source) {
@@ -24,7 +24,8 @@ export function createUpstreamHeaders(source, { referer, includeCookies = false 
     if (value.length > MAX_HEADER_VALUE || ++count > MAX_HEADER_COUNT) continue;
     headers.set(name, value);
   }
-  if (referer) headers.set("referer", referer);
+  if (origin) headers.set("origin", new URL(origin).origin);
+  if (referer) headers.set("referer", new URL(referer).href);
   return headers;
 }
 
@@ -82,9 +83,9 @@ function boundedBody(body, maxBytes = MAX_REQUEST_BODY_BYTES) {
   });
 }
 
-export function createUpstreamRequest(request, targetUrl, { referer, includeCookies = false, signal = request.signal } = {}) {
+export function createUpstreamRequest(request, targetUrl, { origin, referer, includeCookies = false, signal = request.signal } = {}) {
   const method = validateProxyMethod(request.method);
-  const headers = createUpstreamHeaders(request.headers, { referer, includeCookies });
+  const headers = createUpstreamHeaders(request.headers, { origin, referer, includeCookies });
   const declaredLength = Number(request.headers.get("content-length") || 0);
   if (declaredLength > MAX_REQUEST_BODY_BYTES) {
     throw new RangeError("Request body exceeds the 2 MiB gateway limit.");
@@ -100,7 +101,9 @@ export function createUpstreamRequest(request, targetUrl, { referer, includeCook
 export function resolveRedirect(location, currentUrl, redirectCount = 0) {
   if (redirectCount >= MAX_REDIRECTS) throw new TypeError("The destination exceeded the redirect limit.");
   if (!location) throw new TypeError("The upstream redirect did not include a location.");
-  const target = new URL(location, currentUrl);
+  let target;
+  try { target = new URL(String(location).trim(), new URL(currentUrl).href); }
+  catch { throw new TypeError("The upstream returned an invalid redirect URL."); }
   if (!["http:", "https:"].includes(target.protocol)) throw new TypeError("The redirect scheme is not supported.");
   if (new URL(currentUrl).protocol === "https:" && target.protocol !== "https:") {
     throw new TypeError("HTTPS-to-HTTP redirects are blocked.");
