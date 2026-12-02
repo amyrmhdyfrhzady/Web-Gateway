@@ -11,11 +11,11 @@ const BLOCKED_HOSTS = new Set([
 
 function isIPv4Literal(host) {
   const parts = host.split(".");
-  return parts.length === 4 && parts.every(part => /^\\d{1,3}$/.test(part) && Number(part) <= 255);
+  return parts.length === 4 && parts.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
 }
 
 function isIPv6Literal(host) {
-  return host.includes(":") || /^\\[[0-9a-f:.]+\\]$/i.test(host);
+  return host.includes(":") || /^\[[0-9a-f:.]+\]$/i.test(host);
 }
 
 function isBlockedHostname(host) {
@@ -44,7 +44,7 @@ export function parsePublicHttpUrl(input, base) {
   if (url.username || url.password) throw new TypeError("URLs containing credentials are not allowed.");
   if (!ALLOWED_PORTS.has(url.port)) throw new TypeError("Only standard web ports are allowed.");
 
-  const hostname = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (isBlockedHostname(hostname)) throw new TypeError("This destination is not allowed.");
 
   url.hash = "";
