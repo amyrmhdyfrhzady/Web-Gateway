@@ -10,8 +10,8 @@
 ## Runtime architecture
 
 1. **Edge ingress** — canonical URL parsing, method policy, header normalization, request-size checks, request IDs, security headers, and structured errors.
-2. **Abuse control** — Durable Object-backed token buckets keyed by a privacy-preserving IP digest, plus a global circuit breaker. KV is not used for atomic counters.
-3. **Session service** — cryptographically random, short-lived, origin-bound sessions. Session records contain only the minimum required metadata.
+2. **Abuse control** — D1 transactional batches maintain per-IP and global rate-limit buckets. IP addresses are SHA-256 hashed before storage. D1 is selected for persistent session metadata and atomic counter updates; no KV binding is used.
+3. **Session service** — cryptographically random, short-lived, origin-bound sessions stored in D1. Session records contain only origin and creation/expiry timestamps.
 4. **Destination policy** — HTTP/HTTPS only; reject credentials, IP literals, non-standard ports, malformed/ambiguous hostnames, localhost/private/reserved suffixes, and metadata names. Revalidate every redirect and every asset destination.
 5. **Transport** — streaming request/response bodies; manual redirect handling; strict hop-by-hop header removal; safe request-header allowlist; bounded retries only for idempotent methods; upstream timeout/error mapping.
 6. **Representation adapters** — HTML URL/form/srcset rewriting, CSS URL rewriting, redirect rewriting, cookie isolation, and opt-in compatibility transforms. Binary content remains streamed and unbuffered.
@@ -21,7 +21,7 @@
 ## Public anonymous service safeguards
 
 - No user accounts or API keys.
-- Rate limits are enforced at the edge using Durable Objects, not best-effort KV counters.
+- Rate limits are enforced using D1 batched upserts for per-IP and global counters. Keep budgets conservative because every request that consumes a bucket creates D1 writes.
 - Global and per-client budgets; concurrency ceilings; request and header size limits; bounded redirect depth; bounded HTML/CSS transformation size; streamed binary responses.
 - Challenge escalation (Turnstile) can be enabled when abuse thresholds are crossed without requiring registration.
 - Operator kill switch and destination denylist.
