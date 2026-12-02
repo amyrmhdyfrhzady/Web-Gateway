@@ -72,5 +72,7 @@ test("upstream request accepts an externally bounded abort signal", () => {
   const controller = new AbortController();
   const request = new Request("https://gateway.invalid/");
   const upstream = createUpstreamRequest(request, "https://origin.example/", { signal: controller.signal });
-  assert.equal(upstream.signal, controller.signal);
+  assert.equal(upstream.signal.aborted, false);
+  controller.abort();
+  assert.equal(upstream.signal.aborted, true);
 });
