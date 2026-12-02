@@ -51,7 +51,8 @@ async function fetchTarget(target, request, id, env, mode) {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
   const upstreamRequest = createUpstreamRequest(request, target.href, {
     includeCookies: mode === "page",
-    referer: target.origin + "/",
+    origin: target.origin,
+    referer: target.href,
     signal
   });
   let upstream;
