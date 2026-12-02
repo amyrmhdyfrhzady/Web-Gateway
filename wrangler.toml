@@ -2,9 +2,11 @@ name = "web-gateway"
 main = "worker/src/index.js"
 compatibility_date = "2026-12-02"
 
-[[kv_namespaces]]
-binding = "SESSIONS"
-id = "859986b5206d4a0baa5d28175c38cba0"
+[[d1_databases]]
+binding = "DB"
+database_name = "web-gateway"
+database_id = "306dcc27-1862-491d-9476-f0b0666e03d9"
+migrations_dir = "worker/migrations"
 
 [observability]
 enabled = true
