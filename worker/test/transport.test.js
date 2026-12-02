@@ -17,6 +17,7 @@ test("upstream request headers use a strict allowlist", () => {
   for (const key of ["cookie", "authorization", "host", "connection", "x-forwarded-for"]) {
     assert.equal(result.has(key), false);
   }
+  assert.equal(createUpstreamHeaders(source, { includeCookies: true }).get("cookie"), "secret=1");
 });
 
 test("response headers remove hop-by-hop and connection-token headers", () => {
