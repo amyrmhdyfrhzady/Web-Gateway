@@ -76,3 +76,29 @@ test("upstream request accepts an externally bounded abort signal", () => {
   controller.abort();
   assert.equal(upstream.signal.aborted, true);
 });
+
+test("rejects declared request bodies above the configured limit", () => {
+  const request = new Request("https://gateway.invalid/", {
+    method: "POST",
+    body: "x",
+    duplex: "half",
+    headers: { "content-length": "2097153" }
+  });
+  assert.throws(() => createUpstreamRequest(request, "https://origin.example/"), RangeError);
+});
+
+test("enforces the body limit while streaming chunked requests", async () => {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(1024 * 1024));
+      controller.enqueue(new Uint8Array(1024 * 1024));
+      controller.enqueue(new Uint8Array(1));
+      controller.close();
+    }
+  });
+  const request = new Request("https://gateway.invalid/", {
+    method: "POST", body, duplex: "half"
+  });
+  const upstream = createUpstreamRequest(request, "https://origin.example/");
+  await assert.rejects(upstream.arrayBuffer(), /2 MiB gateway limit/);
+});
