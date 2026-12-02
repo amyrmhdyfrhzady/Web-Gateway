@@ -36,6 +36,25 @@ test("compatibility bootstrap rewrites same-origin browser requests", () => {
   assert.equal(calls[3][1], "/s/session-id/report");
 });
 
+test("Request objects using the gateway origin are rewritten exactly once", async () => {
+  let captured;
+  const gatewayOrigin = "https://gateway.example";
+  const window = {
+    location: { origin: gatewayOrigin },
+    fetch(value) { captured = value; return Promise.resolve(); }
+  };
+  const history = { pushState() {}, replaceState() {} };
+  class FakeXHR { open() {} }
+  const script = buildCompatibilityScript("https://origin.example", "session-id");
+  vm.runInNewContext(script, { window, XMLHttpRequest: FakeXHR, history, URL, Request });
+  const request = new Request(gatewayOrigin + "/api/data", { method: "GET" });
+  await window.fetch(request);
+  assert.equal(captured.url, gatewayOrigin + "/s/session-id/api/data");
+  const alreadyRewritten = new Request(gatewayOrigin + "/s/session-id/items");
+  await window.fetch(alreadyRewritten);
+  assert.equal(captured.url, gatewayOrigin + "/s/session-id/items");
+});
+
 test("external requests are not rewritten by the compatibility bootstrap", () => {
   const calls = [];
   const window = { fetch(value) { calls.push(value); } };
