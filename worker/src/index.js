@@ -9,7 +9,24 @@ const MAX_CSS_BYTES = 1048576;
 const UPSTREAM_TIMEOUT_MS = 20000;
 
 function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  return new Response(JSON.stringify(data), { status, headers: {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "POST, GET, OPTIONS",
+    "access-control-allow-headers": "content-type"
+  } });
+}
+
+function corsPreflight() {
+  return new Response(null, { status: 204, headers: {
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "POST, GET, OPTIONS",
+    "access-control-allow-headers": "content-type",
+    "access-control-max-age": "86400",
+    "cache-control": "no-store"
+  } });
 }
 
 function validateTarget(input, base) {
@@ -113,6 +130,7 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/session" && request.method === "OPTIONS") return corsPreflight();
     if (url.pathname === "/health") return json({ ok: true, service: "web-gateway", version: "0.1.0" });
     if (url.pathname === "/api/session" && request.method === "POST") {
       let allowed;
