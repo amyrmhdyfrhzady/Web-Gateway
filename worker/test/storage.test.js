@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSession, getSession, hashClientAddress, consumeRateLimits } from "../src/v2/storage.js";
+import { createSession, getSession, hashClientAddress, consumeRateLimits, enforceAnonymousLimits } from "../src/v2/storage.js";
 
 function createMockDb() {
   const rows = new Map();
@@ -50,9 +50,20 @@ test("client addresses are irreversibly hashed", async () => {
   assert.notEqual(first, "203.0.113.10");
 });
 
-test("rate limit buckets increment atomically in the database batch", async () => {
+test("rate limit buckets enforce separate limits", async () => {
   const db = createMockDb();
-  assert.equal(await consumeRateLimits(db, ["ip:test", "global"], { limit: 2, now: 1000 }), true);
-  assert.equal(await consumeRateLimits(db, ["ip:test", "global"], { limit: 2, now: 1001 }), true);
-  assert.equal(await consumeRateLimits(db, ["ip:test", "global"], { limit: 2, now: 1002 }), false);
+  const buckets = [{ key: "ip:test", limit: 2 }, { key: "global", limit: 3 }];
+  assert.equal(await consumeRateLimits(db, buckets, { now: 1000 }), true);
+  assert.equal(await consumeRateLimits(db, buckets, { now: 1001 }), true);
+  assert.equal(await consumeRateLimits(db, buckets, { now: 1002 }), false);
+});
+
+test("anonymous limits hash the client address and enforce global ceiling", async () => {
+  const db = createMockDb();
+  assert.equal(await enforceAnonymousLimits(db, "203.0.113.10", {
+    perIpLimit: 10, globalLimit: 1, now: 1000
+  }), true);
+  assert.equal(await enforceAnonymousLimits(db, "203.0.113.11", {
+    perIpLimit: 10, globalLimit: 1, now: 1001
+  }), false);
 });
