@@ -51,12 +51,47 @@ export function validateProxyMethod(method) {
   return normalized;
 }
 
+export const MAX_REQUEST_BODY_BYTES = 2 * 1024 * 1024;
+
+function boundedBody(body, maxBytes = MAX_REQUEST_BODY_BYTES) {
+  if (!body) return null;
+  const reader = body.getReader();
+  let total = 0;
+  return new ReadableStream({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel("Request body exceeds gateway limit.");
+          controller.error(new RangeError("Request body exceeds the 2 MiB gateway limit."));
+          return;
+        }
+        controller.enqueue(value);
+      } catch (error) {
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason);
+    }
+  });
+}
+
 export function createUpstreamRequest(request, targetUrl, { referer, includeCookies = false, signal = request.signal } = {}) {
   const method = validateProxyMethod(request.method);
   const headers = createUpstreamHeaders(request.headers, { referer, includeCookies });
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > MAX_REQUEST_BODY_BYTES) {
+    throw new RangeError("Request body exceeds the 2 MiB gateway limit.");
+  }
   const init = { method, headers, redirect: "manual", signal };
   if (!["GET", "HEAD"].includes(method)) {
-    init.body = request.body;
+    init.body = boundedBody(request.body);
     init.duplex = "half";
   }
   return new Request(targetUrl, init);
