@@ -5,14 +5,13 @@ const BLOCKED_SUFFIXES = [
   "onion", "home", "lan", "localdomain"
 ];
 const BLOCKED_HOSTS = new Set([
-  "metadata.google.internal",
-  "metadata.google",
-  "instance-data",
+  "metadata.google.internal", "metadata.google", "instance-data",
   "metadata.azure.internal"
 ]);
 
 function isIPv4Literal(host) {
-  return /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host);
+  const parts = host.split(".");
+  return parts.length === 4 && parts.every(part => /^\\d{1,3}$/.test(part) && Number(part) <= 255);
 }
 
 function isIPv6Literal(host) {
@@ -20,7 +19,7 @@ function isIPv6Literal(host) {
 }
 
 function isBlockedHostname(host) {
-  if (!host || host.length > 253 || host.endsWith(".")) return true;
+  if (!host || host.length > 253) return true;
   if (isIPv4Literal(host) || isIPv6Literal(host)) return true;
   if (!host.includes(".") || BLOCKED_HOSTS.has(host)) return true;
   if (BLOCKED_SUFFIXES.some(suffix => host === suffix || host.endsWith("." + suffix))) return true;
