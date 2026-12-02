@@ -1,5 +1,5 @@
 import { parsePublicHttpUrl } from "./v2/url-policy.js";
-import { createUpstreamRequest, createDownstreamHeaders, validateProxyMethod, isRedirectStatus, resolveRedirect, mapUpstreamFailure } from "./v2/transport.js";
+import { createUpstreamRequest, createDownstreamHeaders, validateProxyMethod, isRedirectStatus, resolveRedirect, mapUpstreamFailure, readRequestTextLimited } from "./v2/transport.js";
 import { createSession, getSession, enforceAnonymousLimits } from "./v2/storage.js";
 
 const SESSION_TTL = 3600;
@@ -82,8 +82,9 @@ async function fetchTarget(target, request, id, env, mode) {
     return rewriter.transform(new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out }));
   }
   if (type.includes("text/css")) {
-    const length = Number(upstream.headers.get("content-length") || 0);
-    if (length <= MAX_CSS_BYTES) {
+    const rawLength = upstream.headers.get("content-length");
+    const length = rawLength !== null && /^\d+$/.test(rawLength) ? Number(rawLength) : Infinity;
+    if (length > 0 && length <= MAX_CSS_BYTES) {
       const css = await upstream.text();
       const rewritten = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (all, quote, raw) => {
         if (/^(data:|blob:|#)/i.test(raw.trim())) return all;
@@ -116,14 +117,14 @@ export default {
       }
       if (!allowed) return json({ error: "Too many connection attempts. Try again in one minute." }, 429);
       try {
-        const declaredLength = Number(request.headers.get("content-length") || 0);
-        if (declaredLength > 8192) return json({ error: "Request body is too large." }, 413);
-        const rawBody = await request.text();
-        if (rawBody.length > 8192) return json({ error: "Request body is too large." }, 413);
+        const rawBody = await readRequestTextLimited(request, 8192);
         const body = JSON.parse(rawBody);
         const target = validateTarget(body.url), id = await createSession(env.DB, target.origin, SESSION_TTL);
         return json({ url: proxyPath(id, target), expiresIn: SESSION_TTL }, 201);
-      } catch (error) { return json({ error: error.message || "Invalid destination." }, 400); }
+      } catch (error) {
+        if (error instanceof RangeError) return json({ error: "Request body is too large." }, 413);
+        return json({ error: error.message || "Invalid destination." }, 400);
+      }
     }
     if (url.pathname === "/api/jump" && request.method === "GET") {
       const sid = url.searchParams.get("sid") || "";
