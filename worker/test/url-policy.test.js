@@ -9,25 +9,18 @@ test("accepts public HTTP and HTTPS URLs", () => {
 
 test("rejects unsupported schemes, credentials, IP literals, and unusual ports", () => {
   for (const value of [
-    "file:///etc/passwd",
-    "ftp://example.org",
-    "https://user:pass@example.org",
-    "http://127.0.0.1",
-    "http://2130706433",
-    "http://[::1]",
-    "https://example.org:8443"
-  ]) {
-    assert.throws(() => parsePublicHttpUrl(value), TypeError, value);
-  }
+    "file:///etc/passwd", "ftp://example.org",
+    "https://user:pass@example.org", "http://127.0.0.1",
+    "http://2130706433", "http://0x7f000001", "http://0177.0.0.1",
+    "http://[::1]", "http://[::ffff:127.0.0.1]", "https://example.org:8443"
+  ]) assert.throws(() => parsePublicHttpUrl(value), TypeError, value);
 });
 
 test("rejects local and reserved host suffixes", () => {
   for (const value of [
-    "http://localhost",
-    "http://printer.local",
-    "http://metadata.google.internal",
-    "http://service.internal",
-    "http://foo.onion"
+    "http://localhost", "http://printer.local",
+    "http://metadata.google.internal", "http://service.internal",
+    "http://foo.onion", "http://host.example"
   ]) assert.throws(() => parsePublicHttpUrl(value), TypeError, value);
 });
 
