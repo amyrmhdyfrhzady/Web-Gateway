@@ -31,7 +31,7 @@ export function buildCompatibilityScript(origin, sessionId) {
       if (input instanceof Request) {
         const target = rewrite(input.url);
         if (target === input.url) return nativeFetch(input, init);
-        return nativeFetch(new Request(new URL(target, window.location.href).href, input), init);
+        return nativeFetch(new Request(new URL(target, (window.location && window.location.href) || gatewayOrigin).href, input), init);
       }
       return nativeFetch(rewrite(input), init);
     };
